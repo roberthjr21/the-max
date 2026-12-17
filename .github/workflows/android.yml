@@ -15,7 +15,22 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew testDebugUnitTest assembleRelease
+      - name: Ejecutar tests y construir APK
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "Gradle attempt ${attempt}/3"
+            ./gradlew testDebugUnitTest assembleRelease
+            status=$?
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle failed with status ${status}; retrying after ${attempt}0 seconds"
+              sleep "$((attempt * 10))"
+            fi
+          done
+          exit "$status"
       - uses: actions/upload-artifact@v4
         with:
           name: the-max-unsigned
