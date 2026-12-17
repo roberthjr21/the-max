@@ -165,6 +165,7 @@ class MainActivity : ComponentActivity() {
             Text(buildAnnotatedString {
                 append("Tú & "); withStyle(SpanStyle(color = Color(0xff349dd2))) { append(label) }
             }, Modifier.fillMaxWidth(), fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Black, color = ink)
+            if (result != null) MessageHelper(aiStore, report.insights.flags.sample.takeLast(20), self) { showSettings = true }
             val cards = remember(report, self, label) { listOf(
                 Tile("Mensajes",0xffa5f3db,"tú" to report.counts.getValue(self).toString(),label to report.counts.getValue(other).toString()),
                 Tile("Tiempo típico de respuesta",0xffd4befb,"tú" to delayText(report.delays[self]),label to delayText(report.delays[other]),note="Mediana entre cambios de turno con pausas menores a 8 horas."),

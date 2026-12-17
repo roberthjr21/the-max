@@ -18,7 +18,10 @@ internal fun transcript(lines: List<AiLine>) = JSONArray().apply {
 
 internal fun aiBody(p: Provider, instructions: String, lines: List<AiLine>): JSONObject {
     val system = "$instructions\n\n$CONTRACT"
-    val user = transcript(lines)
+    return rawBody(p, system, transcript(lines))
+}
+
+internal fun rawBody(p: Provider, system: String, user: String): JSONObject {
     val msg = obj("role" to "user", "content" to user)
     return when (p) {
         Provider.OPENAI -> obj("model" to "gpt-4.1-mini", "store" to false, "max_completion_tokens" to 1800,
@@ -53,6 +56,12 @@ private fun limited(stream: InputStream): String = stream.bufferedReader().use {
 }
 
 fun analyzeOnline(p: Provider, key: String, instructions: String, lines: List<AiLine>): AiResult {
+    val text = callAi(p, key, aiBody(p, instructions, lines))
+    return try { parseAi(text, lines) }
+    catch (_: Exception) { throw AiFailure("La respuesta llegó incompleta, con formato incorrecto o con una cita que no se pudo verificar.") }
+}
+
+internal fun callAi(p: Provider, key: String, body: JSONObject): String {
     val url = when (p) {
         Provider.OPENAI -> "https://api.openai.com/v1/chat/completions"
         Provider.ANTHROPIC -> "https://api.anthropic.com/v1/messages"
@@ -75,7 +84,7 @@ fun analyzeOnline(p: Provider, key: String, instructions: String, lines: List<Ai
                 conn.setRequestProperty("anthropic-version","2023-06-01")
             }
         }
-        val bytes = aiBody(p,instructions,lines).toString().toByteArray()
+        val bytes = body.toString().toByteArray()
         conn.setFixedLengthStreamingMode(bytes.size)
         conn.outputStream.use { it.write(bytes) }
         val code = conn.responseCode
@@ -89,8 +98,8 @@ fun analyzeOnline(p: Provider, key: String, instructions: String, lines: List<Ai
             })
         }
         val data = limited(conn.inputStream)
-        return try { parseAi(responseText(p,JSONObject(data)),lines) }
-        catch (_: Exception) { throw AiFailure("La respuesta llegó incompleta, con formato incorrecto o con una cita que no se pudo verificar.") }
+        return try { responseText(p,JSONObject(data)) }
+        catch (_: Exception) { throw AiFailure("La respuesta llegó incompleta o con formato incorrecto.") }
     } catch (_: SocketTimeoutException) { throw AiFailure("El proveedor tardó demasiado en responder.") }
     catch (_: IOException) { throw AiFailure("No pudimos conectar. Revisa tu conexión a internet.") }
     finally { conn.disconnect() }
